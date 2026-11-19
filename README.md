@@ -127,6 +127,17 @@ ssh -i /path/to/your-key.pem -L 9090:127.0.0.1:9090 ubuntu@YOUR_EC2_IP
 
 The security group should allow port `8080` only as needed for review traffic, SSH only from your current public IP `/32`, and no inbound `9090` rule. Do not copy the private signing key to EC2. If an administrator later provides an EC2 role with access to the exact verification secret, the Secrets Manager refresh path can be enabled separately.
 
+### Public demo without an SSH tunnel
+
+To show the dashboard directly at the instance's public DNS name or IP, publish the admin port and protect it with HTTP Basic Auth. The gateway applies Basic Auth to every admin path except `/healthz` whenever `ADMIN_PASSWORD` is set.
+
+1. Add to the EC2 `.env`: `ADMIN_BIND=0.0.0.0`, `ADMIN_PASSWORD=<long random value>` (optionally `ADMIN_USER`, default `admin`), and on a `t3.micro` `LOAD_MAX_RPS=300`.
+2. Recreate the stack: `sudo docker compose up --build -d`.
+3. In the instance security group, add inbound TCP `9090` (from `0.0.0.0/0`, or better, only the audience's network) and keep `8080` open.
+4. Browse to `http://<public-dns-or-ip>:9090/dashboard` and sign in when the browser prompts.
+
+Traffic is plain HTTP, so treat the password as a throwaway demo credential. Afterwards, remove the `9090` rule, set `ADMIN_BIND` back to loopback (delete the line) and recreate the stack.
+
 ## Fault injection, tests, and benchmarks
 
 Run these commands from the EC2 repository checkout over SSH. The scripts use Docker directly when available and `sudo docker` on the Ubuntu host. Fault controls remain inside the private Compose network. The fault demo briefly runs low-rate traffic, applies an 80/20 canary, demonstrates latency/ejection and full v2 process loss, then restores the original routes and upstream state:

@@ -30,6 +30,8 @@ type Server struct {
 	known []Upstream
 	// streamInterval paces SSE frames; zero means one second.
 	streamInterval time.Duration
+	// adminUser and adminPassword enable Basic Auth on the admin plane when the password is set.
+	adminUser, adminPassword string
 }
 
 // ServerDeps bundles the shared components a Server needs. Events, Weights and Load
@@ -45,13 +47,17 @@ type ServerDeps struct {
 	Logger  *slog.Logger
 	// KnownUpstreams are fault-eligible even when absent from the active config.
 	KnownUpstreams []Upstream
+	// AdminUser and AdminPassword protect the admin plane with Basic Auth; an
+	// empty password leaves it open (safe only while bound to loopback).
+	AdminUser     string
+	AdminPassword string
 }
 
 func NewServer(d ServerDeps) *Server {
 	if d.Logger == nil {
 		d.Logger = slog.Default()
 	}
-	s := &Server{configs: d.Configs, keys: d.Keys, health: d.Health, metrics: d.Metrics, events: d.Events, weights: d.Weights, load: d.Load, logger: d.Logger, known: d.KnownUpstreams}
+	s := &Server{configs: d.Configs, keys: d.Keys, health: d.Health, metrics: d.Metrics, events: d.Events, weights: d.Weights, load: d.Load, logger: d.Logger, known: d.KnownUpstreams, adminUser: d.AdminUser, adminPassword: d.AdminPassword}
 	s.requests = &RequestLog{}
 	s.proxy = NewProxy(d.Configs.Store(), d.Keys, d.Health, d.Metrics, d.Logger)
 	s.proxy.weights, s.proxy.requests = d.Weights, s.requests
@@ -80,7 +86,7 @@ func (s *Server) Run(ctx context.Context, dataAddr, adminAddr string) error {
 	registerDashboard(adminMux)
 	adminMux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { jsonResponse(w, 200, map[string]string{"status": "ok"}) })
 	data := &http.Server{Addr: dataAddr, Handler: dataMux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 32 << 10}
-	admin := &http.Server{Addr: adminAddr, Handler: adminMux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 32 << 10}
+	admin := &http.Server{Addr: adminAddr, Handler: requireBasicAuth(s.adminUser, s.adminPassword, adminMux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 32 << 10}
 	errCh := make(chan error, 2)
 	go func() { s.logger.Info("data plane listening", "addr", dataAddr); errCh <- data.ListenAndServe() }()
 	go func() { s.logger.Info("admin plane listening", "addr", adminAddr); errCh <- admin.ListenAndServe() }()

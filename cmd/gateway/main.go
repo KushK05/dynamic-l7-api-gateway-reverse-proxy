@@ -78,7 +78,10 @@ func main() {
 			}
 		}()
 	}
-	server := gateway.NewServer(gateway.ServerDeps{Configs: configs, Keys: keys, Health: health, Metrics: metrics, Events: events, Weights: weigher, Load: loadgen, Logger: logger, KnownUpstreams: known})
+	server := gateway.NewServer(gateway.ServerDeps{Configs: configs, Keys: keys, Health: health, Metrics: metrics, Events: events, Weights: weigher, Load: loadgen, Logger: logger, KnownUpstreams: known, AdminUser: adminUser(), AdminPassword: os.Getenv("ADMIN_PASSWORD")})
+	if os.Getenv("ADMIN_PASSWORD") == "" {
+		logger.Warn("admin plane has no authentication; keep it bound to loopback or set ADMIN_PASSWORD")
+	}
 	if err = server.Run(ctx, *dataAddr, *adminAddr); err != nil {
 		fatal(logger, err)
 	}
@@ -96,6 +99,14 @@ func loadTarget(addr string) string {
 		host = "127.0.0.1"
 	}
 	return "http://" + net.JoinHostPort(host, port)
+}
+
+// adminUser returns the Basic Auth username for the admin plane, defaulting to "admin".
+func adminUser() string {
+	if u := os.Getenv("ADMIN_USER"); u != "" {
+		return u
+	}
+	return "admin"
 }
 
 // fatal emits startup or listener errors as structured logs before terminating.

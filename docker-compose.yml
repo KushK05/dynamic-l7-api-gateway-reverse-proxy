@@ -11,12 +11,17 @@ services:
       AWS_REGION: ${AWS_REGION:-us-east-1}
       # Bearer token the dashboard load generator attaches to JWT-protected routes (optional).
       LOADGEN_BEARER_TOKEN: ${LOADGEN_BEARER_TOKEN:-}
+      # Basic Auth for the admin plane/dashboard. Required whenever ADMIN_BIND is not loopback.
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       # Upstreams that accept dashboard fault injection even when no route uses them yet (catalog-v3).
       KNOWN_UPSTREAMS: "v1=http://upstream-v1:9101,v2=http://upstream-v2:9102,catalog-v3=http://catalog-v3:9103,users-a=http://users-a:9104,users-b=http://users-b:9105,orders-a=http://orders-a:9106,orders-b=http://orders-b:9107,search-a=http://search-a:9108,search-b=http://search-b:9109,inventory-eu=http://inventory-eu:9110,inventory-us=http://inventory-us:9111"
     ports:
       # Host port overrides make local development possible beside other services.
       - "${GATEWAY_PORT:-8080}:8080"
-      - "127.0.0.1:${ADMIN_PORT:-9090}:9090"
+      # Admin stays on host loopback by default (SSH tunnel). For a public demo set
+      # ADMIN_BIND=0.0.0.0 together with ADMIN_PASSWORD.
+      - "${ADMIN_BIND:-127.0.0.1}:${ADMIN_PORT:-9090}:9090"
     volumes:
       # Bootstrap config only: once /data/config.json exists in the gateway-data volume it wins.
       # Run `docker compose down -v` to reset to this file; GATEWAY_CONFIG=./config/config.json selects the small config.
